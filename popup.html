@@ -13,9 +13,11 @@
 
         body
         {
-            width: 360px;
+            width: 380px;
+            max-height: 600px;
+            overflow-y: auto;
             margin: 0;
-            padding: 20px;
+            padding: 18px;
             background: #101116;
             color: #f5f5f7;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -26,7 +28,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 24px;
+            margin-bottom: 20px;
         }
 
         .brand
@@ -60,41 +62,34 @@
             border-radius: 20px;
             font-size: 11px;
             font-weight: 600;
+            animation: pulse 1.8s infinite;
+        }
+
+        @keyframes pulse
+        {
+            0%, 100% { opacity: 1; box-shadow: 0 0 7px #22c55e44; }
+            50% { opacity: .7; box-shadow: 0 0 14px #22c55e88; }
         }
 
         .section-label
         {
             color: #858591;
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 700;
-            letter-spacing: 1.2px;
+            letter-spacing: 1.1px;
             text-transform: uppercase;
-            margin-bottom: 12px;
+            margin-bottom: 10px;
         }
 
         .current
         {
             position: relative;
             overflow: hidden;
-            padding: 20px;
+            padding: 17px;
             border: 1px solid #292832;
-            border-radius: 18px;
+            border-radius: 17px;
             background: linear-gradient(145deg, #1d1b29, #17171e 70%);
-            margin-bottom: 25px;
-        }
-
-        .current::after
-        {
-            content: "";
-            position: absolute;
-            width: 140px;
-            height: 140px;
-            right: -60px;
-            top: -70px;
-            background: #8b5cf6;
-            filter: blur(80px);
-            opacity: 0.18;
-            pointer-events: none;
+            margin-bottom: 20px;
         }
 
         .current-title
@@ -117,16 +112,16 @@
 
         .current-domain
         {
-            margin-top: 16px;
-            font-size: 16px;
+            margin-top: 13px;
+            font-size: 15px;
             font-weight: 600;
             overflow-wrap: anywhere;
         }
 
         .timer
         {
-            margin-top: 8px;
-            font-size: 34px;
+            margin-top: 7px;
+            font-size: 31px;
             font-weight: 750;
             letter-spacing: -1.5px;
             font-variant-numeric: tabular-nums;
@@ -134,14 +129,156 @@
 
         .timer-caption
         {
-            margin-top: 5px;
+            margin-top: 4px;
             color: #777784;
+            font-size: 11px;
+        }
+
+        .calendar-card
+        {
+            padding: 15px;
+            margin-bottom: 19px;
+            border: 1px solid #292832;
+            border-radius: 16px;
+            background: #17171e;
+        }
+
+        .calendar-top
+        {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 13px;
+        }
+
+        .month-label
+        {
+            font-size: 14px;
+            font-weight: 700;
+            text-transform: capitalize;
+        }
+
+        .month-controls
+        {
+            display: flex;
+            gap: 6px;
+        }
+
+        .month-button
+        {
+            width: 27px;
+            height: 27px;
+            border: 1px solid #30303a;
+            border-radius: 8px;
+            background: #22222b;
+            color: #c9c8d2;
+            font-size: 16px;
+        }
+
+        .weekdays, .calendar-days
+        {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 5px;
+            text-align: center;
+        }
+
+        .weekdays
+        {
+            margin-bottom: 7px;
+            color: #777784;
+            font-size: 10px;
+            font-weight: 600;
+        }
+
+        .calendar-day, .calendar-blank
+        {
+            height: 34px;
+        }
+
+        .calendar-day
+        {
+            position: relative;
+            border-radius: 9px;
+            background: transparent;
+            color: #d7d6df;
             font-size: 12px;
+        }
+
+        .calendar-day:hover:not(:disabled)
+        {
+            background: #292633;
+        }
+
+        .calendar-day.today
+        {
+            border: 1px solid #7656d9;
+        }
+
+        .calendar-day.selected
+        {
+            color: white;
+            background: linear-gradient(135deg, #8b5cf6, #6366f1);
+            font-weight: 700;
+        }
+
+        .calendar-day.has-activity::after
+        {
+            content: "";
+            position: absolute;
+            bottom: 3px;
+            left: 50%;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: #71e6a1;
+            transform: translateX(-50%);
+        }
+
+        .calendar-day.selected.has-activity::after
+        {
+            background: white;
+        }
+
+        .calendar-day.future
+        {
+            color: #454550;
+        }
+
+        .calendar-day:disabled
+        {
+            cursor: default;
+        }
+
+        .calendar-legend
+        {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 10px;
+            color: #777784;
+            font-size: 10px;
+        }
+
+        .legend-dot
+        {
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: #71e6a1;
+        }
+
+        .selected-date
+        {
+            margin: 0 0 10px;
+            color: #a5a3b2;
+            font-size: 11px;
+            text-transform: capitalize;
         }
 
         .add-section
         {
-            margin-bottom: 25px;
+            margin-bottom: 19px;
         }
 
         .input-row
@@ -154,14 +291,13 @@
         {
             min-width: 0;
             flex: 1;
-            padding: 12px;
+            padding: 11px;
             color: white;
             background: #1b1b22;
             border: 1px solid #30303a;
-            border-radius: 11px;
+            border-radius: 10px;
             outline: none;
-            font-size: 13px;
-            transition: border 0.2s;
+            font-size: 12px;
         }
 
         input:focus
@@ -179,27 +315,15 @@
             border: none;
             cursor: pointer;
             font-family: inherit;
-            transition: transform 0.15s, opacity 0.15s;
-        }
-
-        button:hover
-        {
-            opacity: 0.85;
-        }
-
-        button:active
-        {
-            transform: scale(0.97);
         }
 
         .add-button
         {
-            padding: 0 15px;
-            border-radius: 11px;
+            width: 43px;
+            border-radius: 10px;
             color: white;
             background: linear-gradient(135deg, #8b5cf6, #6366f1);
-            font-size: 20px;
-            font-weight: 500;
+            font-size: 21px;
         }
 
         .sites-header
@@ -207,29 +331,29 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 10px;
+            margin-bottom: 9px;
         }
 
         .count
         {
             color: #777784;
-            font-size: 11px;
+            font-size: 10px;
         }
 
         .sites
         {
             border: 1px solid #282830;
             background: #17171d;
-            border-radius: 15px;
-            padding: 4px 12px;
+            border-radius: 14px;
+            padding: 3px 11px;
         }
 
         .site
         {
             display: flex;
             align-items: center;
-            gap: 10px;
-            padding: 13px 0;
+            gap: 9px;
+            padding: 11px 0;
             border-bottom: 1px solid #282830;
         }
 
@@ -240,11 +364,11 @@
 
         .favicon
         {
-            width: 30px;
-            height: 30px;
-            border-radius: 9px;
+            width: 27px;
+            height: 27px;
+            border-radius: 8px;
             background: #24242d;
-            padding: 6px;
+            padding: 5px;
             flex-shrink: 0;
         }
 
@@ -259,40 +383,30 @@
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 600;
         }
 
         .site-time
         {
-            margin-top: 4px;
-            color: #858591;
+            margin-top: 3px;
+            color: #777784;
+            font-size: 10px;
+        }
+
+        .site-row-time
+        {
+            color: #c8c6d2;
             font-size: 11px;
             font-variant-numeric: tabular-nums;
         }
 
-        .remove
-        {
-            width: 28px;
-            height: 28px;
-            color: #777784;
-            background: transparent;
-            border-radius: 8px;
-            font-size: 18px;
-        }
-
-        .remove:hover
-        {
-            color: #ff7777;
-            background: #2a1c22;
-        }
-
         .empty
         {
-            padding: 22px 10px;
+            padding: 19px 8px;
             text-align: center;
             color: #777784;
-            font-size: 12px;
+            font-size: 11px;
         }
 
         .footer
@@ -300,15 +414,15 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-top: 18px;
-            padding-top: 15px;
+            margin-top: 15px;
+            padding-top: 13px;
             border-top: 1px solid #282830;
         }
 
         .total-label
         {
             color: #858591;
-            font-size: 12px;
+            font-size: 11px;
         }
 
         .total-time
@@ -320,44 +434,20 @@
 
         .reset
         {
-            margin-top: 16px;
+            margin-top: 13px;
             width: 100%;
-            padding: 10px;
+            padding: 9px;
             color: #92929e;
             background: transparent;
             border: 1px solid #292932;
-            border-radius: 10px;
-            font-size: 12px;
+            border-radius: 9px;
+            font-size: 11px;
         }
 
         .reset:hover
         {
             color: #ff8585;
             border-color: #603333;
-        }
-
-        .tracking
-        {
-            background: #16a34a;
-            color: white;
-            padding: 6px 12px;
-            border-radius: 8px;
-            animation: pulse 1.5s infinite;
-        }
-
-        @keyframes pulse
-        {
-            0%, 100%
-            {
-                opacity: 1;
-                box-shadow: 0 0 8px rgba(34, 197, 94, 0.4);
-            }
-
-            50%
-            {
-                opacity: 0.65;
-                box-shadow: 0 0 16px rgba(34, 197, 94, 0.8);
-            }
         }
     </style>
 </head>
@@ -369,10 +459,10 @@
             Time Tracker
         </div>
 
-        <div class="badge tracking">● TRACKING</div>
+        <div class="badge">● TRACKING</div>
     </div>
 
-    <div class="section-label">Текущая активность</div>
+    <div class="section-label">Текущая активность · сегодня</div>
 
     <div class="current">
         <div class="current-title">
@@ -380,18 +470,37 @@
             Сейчас отслеживается
         </div>
 
-        <div class="current-domain" id="currentDomain">
-            Нет активного сайта
-        </div>
-
+        <div class="current-domain" id="currentDomain">Нет активного сайта</div>
         <div class="timer" id="currentTime">00:00:00</div>
-
         <div class="timer-caption">Время сегодня</div>
     </div>
 
+    <div class="calendar-card">
+        <div class="calendar-top">
+            <div class="month-label" id="monthLabel">месяц</div>
+            <div class="month-controls">
+                <button class="month-button" id="previousMonth" title="Предыдущий месяц">‹</button>
+                <button class="month-button" id="nextMonth" title="Следующий месяц">›</button>
+            </div>
+        </div>
+
+        <div class="weekdays">
+            <div>ПН</div><div>ВТ</div><div>СР</div><div>ЧТ</div>
+            <div>ПТ</div><div>СБ</div><div>ВС</div>
+        </div>
+
+        <div class="calendar-days" id="calendarDays"></div>
+
+        <div class="calendar-legend">
+            <span class="legend-dot"></span>
+            Есть активность
+        </div>
+    </div>
+
+    <div class="selected-date" id="selectedDateLabel"></div>
+
     <div class="add-section">
         <div class="section-label">Добавить сайт</div>
-
         <div class="input-row">
             <input id="domain" placeholder="youtube.com">
             <button class="add-button" id="add" title="Добавить сайт">+</button>
@@ -399,7 +508,7 @@
     </div>
 
     <div class="sites-header">
-        <div class="section-label" style="margin:0">Отслеживаемые сайты</div>
+        <div class="section-label" style="margin:0">Статистика за выбранный день</div>
         <div class="count" id="siteCount">0 сайтов</div>
     </div>
 
@@ -408,11 +517,11 @@
     </div>
 
     <div class="footer">
-        <div class="total-label">Общее время</div>
+        <div class="total-label">Всего за выбранный день</div>
         <div class="total-time" id="totalTime">00:00:00</div>
     </div>
 
-    <button class="reset" id="reset">↺ Сбросить статистику</button>
+    <button class="reset" id="reset">↺ Сбросить всю статистику</button>
 
     <script src="popup.js"></script>
 </body>

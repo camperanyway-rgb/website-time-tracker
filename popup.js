@@ -1,6 +1,6 @@
-function formatTime(ms)
+function formatTime(milliseconds)
 {
-    const seconds = Math.floor(ms / 1000);
+    const seconds = Math.floor(milliseconds / 1000);
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     const remaining = seconds % 60;
@@ -8,6 +8,15 @@ function formatTime(ms)
     return [hours, minutes, remaining]
         .map(value => String(value).padStart(2, "0"))
         .join(":");
+}
+
+function localDateKey(date)
+{
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
 }
 
 function send(message)
@@ -31,6 +40,90 @@ function getFavicon(domain)
 {
     return "https://www.google.com/s2/favicons?domain=" +
         encodeURIComponent(domain) + "&sz=64";
+}
+
+let selectedDate = new Date();
+let visibleMonth = new Date();
+
+selectedDate.setHours(0, 0, 0, 0);
+visibleMonth = new Date(
+    selectedDate.getFullYear(),
+    selectedDate.getMonth(),
+    1
+);
+
+function renderCalendar(activityByDate)
+{
+    const calendar = document.getElementById("calendarDays");
+    calendar.replaceChildren();
+
+    const year = visibleMonth.getFullYear();
+    const month = visibleMonth.getMonth();
+
+    document.getElementById("monthLabel").textContent =
+        new Intl.DateTimeFormat("ru-RU", {
+            month: "long",
+            year: "numeric"
+        }).format(visibleMonth);
+
+    const firstDay = new Date(year, month, 1);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const offset = (firstDay.getDay() + 6) % 7;
+    const todayKey = localDateKey(new Date());
+    const selectedKey = localDateKey(selectedDate);
+
+    for (let i = 0; i < offset; i++)
+    {
+        const blank = document.createElement("div");
+        blank.className = "calendar-blank";
+        calendar.appendChild(blank);
+    }
+
+    for (let day = 1; day <= daysInMonth; day++)
+    {
+        const date = new Date(year, month, day);
+        const key = localDateKey(date);
+        const button = document.createElement("button");
+
+        button.className = "calendar-day";
+        button.textContent = day;
+
+        if (key === todayKey)
+        {
+            button.classList.add("today");
+        }
+
+        if (key === selectedKey)
+        {
+            button.classList.add("selected");
+        }
+
+        if (activityByDate[key] > 0)
+        {
+            button.classList.add("has-activity");
+        }
+
+        if (key > todayKey)
+        {
+            button.disabled = true;
+            button.classList.add("future");
+        }
+
+        button.addEventListener("click", () =>
+        {
+            selectedDate = date;
+            render();
+        });
+
+        calendar.appendChild(button);
+    }
+
+    document.getElementById("selectedDateLabel").textContent =
+        new Intl.DateTimeFormat("ru-RU", {
+            day: "numeric",
+            month: "long",
+            year: "numeric"
+        }).format(selectedDate);
 }
 
 function renderSite(domain, milliseconds)
@@ -61,29 +154,11 @@ function renderSite(domain, milliseconds)
 
     info.append(name, time);
 
-    const remove = document.createElement("button");
-    remove.className = "remove";
-    remove.textContent = "×";
-    remove.title = "Удалить сайт";
+    const rowTime = document.createElement("div");
+    rowTime.className = "site-row-time";
+    rowTime.textContent = formatTime(milliseconds);
 
-    remove.addEventListener("click", async () =>
-    {
-        try
-        {
-            await send({
-                action: "removeSite",
-                domain
-            });
-
-            await render();
-        }
-        catch (error)
-        {
-            alert("Не удалось удалить сайт: " + error);
-        }
-    });
-
-    row.append(favicon, info, remove);
+    row.append(favicon, info, rowTime);
 
     return row;
 }
@@ -92,8 +167,13 @@ async function render()
 {
     try
     {
+        const date = localDateKey(selectedDate);
+        const month = localDateKey(visibleMonth).slice(0, 7);
+
         const response = await send({
-            action: "getStats"
+            action: "getStats",
+            date,
+            month
         });
 
         if (!response)
@@ -102,51 +182,45 @@ async function render()
         }
 
         const trackedSites = response.trackedSites || [];
-        const totals = response.totals || {};
-
-        const currentDomain =
-            response.currentDomain || null;
+        const selectedTotals = response.totals || {};
+        const todayTotals = response.todayTotals || {};
+        const activityByDate = response.activityByDate || {};
+        const currentDomain = response.currentDomain || null;
 
         document.getElementById("currentDomain").textContent =
             currentDomain || "Нет активного сайта";
 
         document.getElementById("currentTime").textContent =
             currentDomain
-                ? formatTime(totals[currentDomain] || 0)
+                ? formatTime(todayTotals[currentDomain] || 0)
                 : "00:00:00";
+
+        renderCalendar(activityByDate);
 
         const container = document.getElementById("sites");
         container.replaceChildren();
 
         document.getElementById("siteCount").textContent =
-            trackedSites.length + " " +
-            (trackedSites.length === 1
+            `${trackedSites.length} ${trackedSites.length === 1
                 ? "сайт"
-                : trackedSites.length >= 2 &&
-                  trackedSites.length <= 4
+                : trackedSites.length >= 2 && trackedSites.length <= 4
                     ? "сайта"
-                    : "сайтов");
+                    : "сайтов"}`;
 
         let totalMilliseconds = 0;
 
         for (const domain of trackedSites)
         {
-            const milliseconds = totals[domain] || 0;
-
+            const milliseconds = selectedTotals[domain] || 0;
             totalMilliseconds += milliseconds;
-
-            container.appendChild(
-                renderSite(domain, milliseconds)
-            );
+            container.appendChild(renderSite(domain, milliseconds));
         }
 
         if (trackedSites.length === 0)
         {
             const empty = document.createElement("div");
             empty.className = "empty";
-            empty.textContent =
-                "Добавь сайт, чтобы начать отслеживание";
-
+            empty.textContent = "Добавь сайт, чтобы начать отслеживание";
             container.appendChild(empty);
         }
 
@@ -185,7 +259,6 @@ async function addSite()
         }
 
         input.value = "";
-
         await render();
     }
     catch (error)
@@ -194,46 +267,60 @@ async function addSite()
     }
 }
 
-document.getElementById("add").addEventListener(
-    "click",
-    addSite
-);
+document.getElementById("add").addEventListener("click", addSite);
 
-document.getElementById("domain").addEventListener(
-    "keydown",
-    event =>
+document.getElementById("domain").addEventListener("keydown", event =>
+{
+    if (event.key === "Enter")
     {
-        if (event.key === "Enter")
-        {
-            addSite();
-        }
+        addSite();
     }
-);
+});
 
-document.getElementById("reset").addEventListener(
-    "click",
-    async () =>
+document.getElementById("reset").addEventListener("click", async () =>
+{
+    if (!confirm("Сбросить статистику за все дни?"))
     {
-        if (!confirm("Сбросить статистику всех сайтов?"))
-        {
-            return;
-        }
-
-        try
-        {
-            await send({
-                action: "reset"
-            });
-
-            await render();
-        }
-        catch (error)
-        {
-            alert("Не удалось сбросить статистику: " + error);
-        }
+        return;
     }
-);
+
+    try
+    {
+        await send({ action: "reset" });
+        await render();
+    }
+    catch (error)
+    {
+        alert("Не удалось сбросить статистику: " + error);
+    }
+});
+
+document.getElementById("previousMonth").addEventListener("click", () =>
+{
+    visibleMonth = new Date(
+        visibleMonth.getFullYear(),
+        visibleMonth.getMonth() - 1,
+        1
+    );
+
+    render();
+});
+
+document.getElementById("nextMonth").addEventListener("click", () =>
+{
+    const now = new Date();
+    const next = new Date(
+        visibleMonth.getFullYear(),
+        visibleMonth.getMonth() + 1,
+        1
+    );
+
+    if (next <= new Date(now.getFullYear(), now.getMonth(), 1))
+    {
+        visibleMonth = next;
+        render();
+    }
+});
 
 render();
-
 setInterval(render, 1000);

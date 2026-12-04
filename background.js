@@ -1,6 +1,23 @@
 let trackedSites = [];
-let totals = {};
+let dailyTotals = {};
 let currentSession = null;
+let taskQueue = Promise.resolve();
+
+function runExclusive(task)
+{
+    const next = taskQueue.then(task, task);
+    taskQueue = next.catch(error => console.error("SiteTime:", error));
+    return next;
+}
+
+function dateKey(date = new Date())
+{
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
 
 function normalizeDomain(input)
 {
@@ -38,59 +55,95 @@ function getTrackedDomain(host)
     host = host.replace(/^www\./, "").toLowerCase();
 
     return trackedSites
-        .filter(site =>
-            host === site || host.endsWith("." + site))
+        .filter(site => host === site || host.endsWith("." + site))
         .sort((a, b) => b.length - a.length)[0] || null;
 }
 
-async function saveTotals()
+function addIntervalToDaily(target, domain, start, end)
+{
+    let cursor = start;
+
+    while (cursor < end)
+    {
+        const currentDate = new Date(cursor);
+        const key = dateKey(currentDate);
+
+        const nextMidnight = new Date(
+            currentDate.getFullYear(),
+            currentDate.getMonth(),
+            currentDate.getDate() + 1
+        ).getTime();
+
+        const segmentEnd = Math.min(end, nextMidnight);
+        const elapsed = Math.max(0, segmentEnd - cursor);
+
+        if (!target[key])
+        {
+            target[key] = {};
+        }
+
+        target[key][domain] = (target[key][domain] || 0) + elapsed;
+        cursor = segmentEnd;
+    }
+}
+
+async function saveData()
 {
     await chrome.storage.local.set({
         trackedSites,
-        totals
+        dailyTotals
     });
 }
 
 async function saveSession()
 {
-    await chrome.storage.session.set({
-        currentSession
-    });
+    await chrome.storage.session.set({ currentSession });
 }
 
 async function loadData()
 {
     const local = await chrome.storage.local.get([
         "trackedSites",
+        "dailyTotals",
         "totals"
     ]);
 
-    const session = await chrome.storage.session.get(
-        "currentSession"
-    );
+    const session = await chrome.storage.session.get("currentSession");
 
     trackedSites = local.trackedSites || [];
-    totals = local.totals || {};
+    dailyTotals = local.dailyTotals || {};
+
+    // Перенос старой статистики в сегодняшний день.
+    if (!local.dailyTotals && local.totals)
+    {
+        dailyTotals[dateKey()] = { ...local.totals };
+    }
+
     currentSession = session.currentSession || null;
+
+    await saveData();
 }
 
 async function stopSession()
 {
-    if (currentSession)
+    if (!currentSession)
     {
-        const elapsed = Math.max(
-            0,
-            Date.now() - currentSession.startedAt
-        );
-
-        totals[currentSession.domain] =
-            (totals[currentSession.domain] || 0) + elapsed;
-
-        currentSession = null;
-
-        await saveTotals();
-        await saveSession();
+        return;
     }
+
+    const now = Date.now();
+
+    addIntervalToDaily(
+        dailyTotals,
+        currentSession.domain,
+        currentSession.startedAt,
+        now
+    );
+
+    currentSession = null;
+
+    await saveData();
+    await saveSession();
 }
 
 async function startSession(domain)
@@ -112,16 +165,25 @@ async function updateActiveSite()
 {
     await stopSession();
 
-    const window = await chrome.windows.getLastFocused();
+    let focusedWindow;
 
-    if (!window || !window.focused)
+    try
+    {
+        focusedWindow = await chrome.windows.getLastFocused();
+    }
+    catch
+    {
+        return;
+    }
+
+    if (!focusedWindow || !focusedWindow.focused)
     {
         return;
     }
 
     const tabs = await chrome.tabs.query({
         active: true,
-        windowId: window.id
+        windowId: focusedWindow.id
     });
 
     if (!tabs.length || !tabs[0].url)
@@ -129,9 +191,13 @@ async function updateActiveSite()
         return;
     }
 
-    const host = normalizeDomain(tabs[0].url);
+    let host;
 
-    if (!host)
+    try
+    {
+        host = new URL(tabs[0].url).hostname;
+    }
+    catch
     {
         return;
     }
@@ -144,28 +210,67 @@ async function updateActiveSite()
     }
 }
 
-chrome.tabs.onActivated.addListener(async () =>
+function getStatsForDate(selectedDate, selectedMonth)
 {
-    await updateActiveSite();
+    const allDaily = JSON.parse(JSON.stringify(dailyTotals));
+
+    // Добавляем ещё не сохранённое время текущего сеанса,
+    // в том числе корректно разделяем его на границе суток.
+    if (currentSession)
+    {
+        addIntervalToDaily(
+            allDaily,
+            currentSession.domain,
+            currentSession.startedAt,
+            Date.now()
+        );
+    }
+
+    const today = dateKey();
+    const selectedTotals = allDaily[selectedDate] || {};
+    const todayTotals = allDaily[today] || {};
+    const activityByDate = {};
+
+    for (const [key, sites] of Object.entries(allDaily))
+    {
+        if (key.startsWith(selectedMonth))
+        {
+            activityByDate[key] = Object.values(sites)
+                .reduce((sum, value) => sum + value, 0);
+        }
+    }
+
+    return {
+        trackedSites,
+        totals: selectedTotals,
+        todayTotals,
+        activityByDate,
+        currentDomain: currentSession ? currentSession.domain : null
+    };
+}
+
+chrome.tabs.onActivated.addListener(() =>
+{
+    runExclusive(updateActiveSite);
 });
 
-chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) =>
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) =>
 {
-    if (changeInfo.url && tab.active)
+    if ((changeInfo.url || changeInfo.status === "complete") && tab.active)
     {
-        await updateActiveSite();
+        runExclusive(updateActiveSite);
     }
 });
 
-chrome.windows.onFocusChanged.addListener(async (windowId) =>
+chrome.windows.onFocusChanged.addListener(windowId =>
 {
     if (windowId === chrome.windows.WINDOW_ID_NONE)
     {
-        await stopSession();
+        runExclusive(stopSession);
     }
     else
     {
-        await updateActiveSite();
+        runExclusive(updateActiveSite);
     }
 });
 
@@ -173,127 +278,131 @@ chrome.alarms.create("checkpoint", {
     periodInMinutes: 1
 });
 
-chrome.alarms.onAlarm.addListener(async (alarm) =>
+chrome.alarms.onAlarm.addListener(alarm =>
 {
-    if (alarm.name !== "checkpoint" || !currentSession)
+    if (alarm.name !== "checkpoint")
     {
         return;
     }
 
-    const domain = currentSession.domain;
+    runExclusive(async () =>
+    {
+        if (!currentSession)
+        {
+            return;
+        }
 
-    const elapsed = Math.max(
-        0,
-        Date.now() - currentSession.startedAt
-    );
+        const now = Date.now();
 
-    totals[domain] = (totals[domain] || 0) + elapsed;
+        addIntervalToDaily(
+            dailyTotals,
+            currentSession.domain,
+            currentSession.startedAt,
+            now
+        );
 
-    currentSession.startedAt = Date.now();
+        currentSession.startedAt = now;
 
-    await saveTotals();
-    await saveSession();
+        await saveData();
+        await saveSession();
+    });
 });
 
-chrome.runtime.onMessage.addListener(
-    (message, sender, sendResponse) =>
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) =>
+{
+    runExclusive(async () =>
     {
-        (async () =>
+        if (message.action === "getStats")
         {
-            if (message.action === "getStats")
+            return getStatsForDate(
+                message.date || dateKey(),
+                message.month || dateKey().slice(0, 7)
+            );
+        }
+
+        if (message.action === "addSite")
+        {
+            const domain = normalizeDomain(message.domain);
+
+            if (!domain)
             {
-                const result = { ...totals };
-
-                if (currentSession)
-                {
-                    const elapsed = Math.max(
-                        0,
-                        Date.now() - currentSession.startedAt
-                    );
-
-                    result[currentSession.domain] =
-                        (result[currentSession.domain] || 0) +
-                        elapsed;
-                }
-
-                sendResponse({
-                    trackedSites,
-                    totals: result,
-                    currentDomain: currentSession
-                        ? currentSession.domain
-                        : null
-                });
+                return {
+                    success: false,
+                    error: "Некорректный адрес сайта"
+                };
             }
 
-            if (message.action === "addSite")
+            if (!trackedSites.includes(domain))
             {
-                const domain = normalizeDomain(message.domain);
-
-                if (!domain)
-                {
-                    sendResponse({
-                        success: false,
-                        error: "Некорректный адрес сайта"
-                    });
-
-                    return;
-                }
-
-                if (!trackedSites.includes(domain))
-                {
-                    trackedSites.push(domain);
-
-                    await saveTotals();
-                    await updateActiveSite();
-                }
-
-                sendResponse({ success: true });
-            }
-
-            if (message.action === "removeSite")
-            {
-                await stopSession();
-
-                trackedSites = trackedSites.filter(
-                    site => site !== message.domain
-                );
-
-                delete totals[message.domain];
-
-                await saveTotals();
+                trackedSites.push(domain);
+                await saveData();
                 await updateActiveSite();
-
-                sendResponse({ success: true });
             }
 
-            if (message.action === "reset")
+            return { success: true };
+        }
+
+        if (message.action === "removeSite")
+        {
+            await stopSession();
+
+            trackedSites = trackedSites.filter(
+                site => site !== message.domain
+            );
+
+            for (const day of Object.keys(dailyTotals))
             {
-                totals = {};
+                delete dailyTotals[day][message.domain];
 
-                if (currentSession)
+                if (Object.keys(dailyTotals[day]).length === 0)
                 {
-                    currentSession.startedAt = Date.now();
+                    delete dailyTotals[day];
                 }
-
-                await saveTotals();
-                await saveSession();
-
-                sendResponse({ success: true });
             }
-        })();
 
-        return true;
-    }
-);
+            await saveData();
+            await updateActiveSite();
+
+            return { success: true };
+        }
+
+        if (message.action === "reset")
+        {
+            dailyTotals = {};
+
+            if (currentSession)
+            {
+                currentSession.startedAt = Date.now();
+            }
+
+            await saveData();
+            await saveSession();
+
+            return { success: true };
+        }
+
+        return {
+            success: false,
+            error: "Неизвестная команда"
+        };
+    })
+    .then(sendResponse)
+    .catch(error =>
+    {
+        console.error("SiteTime message error:", error);
+        sendResponse({
+            success: false,
+            error: error.message || "Внутренняя ошибка"
+        });
+    });
+
+    return true;
+});
 
 async function init()
 {
     await loadData();
-
-    currentSession = null;
-
-    await saveSession();
     await updateActiveSite();
 }
 
-init();
+runExclusive(init);
